@@ -1,0 +1,41 @@
+version: "3.8"
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - DOMAIN=${DOMAIN}
+    networks:
+      - provisioner-net
+
+  provisioner:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.provisioner
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/openclaw:/opt/openclaw
+      - ../templates:/app/templates:ro
+    networks:
+      - provisioner-net
+    depends_on:
+      - caddy
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  provisioner-net:
+    driver: bridge

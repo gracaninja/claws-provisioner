@@ -1,0 +1,33 @@
+FROM ubuntu:24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    curl git jq ca-certificates gnupg \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL https://go.dev/dl/go1.22.5.linux-amd64.tar.gz | tar -C /usr/local -xzf -
+ENV PATH="/usr/local/go/bin:/root/go/bin:${PATH}"
+
+RUN git clone https://github.com/steipete/gogcli.git /tmp/gogcli \
+    && cd /tmp/gogcli && make build \
+    && cp bin/gog /usr/local/bin/ \
+    && rm -rf /tmp/gogcli
+
+RUN npm install -g openclaw
+
+RUN useradd -m -s /bin/bash openclaw
+
+USER openclaw
+WORKDIR /home/openclaw
+
+EXPOSE 18789
+
+COPY --chown=openclaw:openclaw docker/entrypoint.sh /home/openclaw/entrypoint.sh
+RUN chmod +x /home/openclaw/entrypoint.sh
+
+ENTRYPOINT ["/home/openclaw/entrypoint.sh"]

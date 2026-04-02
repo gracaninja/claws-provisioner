@@ -1,0 +1,13 @@
+{$DOMAIN} {
+    handle /oauth/* {
+        reverse_proxy provisioner:8080
+    }
+
+    handle /health {
+        reverse_proxy provisioner:8080
+    }
+
+    handle {
+        respond "Not found" 404
+    }
+}

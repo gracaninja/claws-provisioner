@@ -1,0 +1,33 @@
+{
+  "model": {
+    "provider": "anthropic",
+    "name": "claude-sonnet-4-5-20250929"
+  },
+  "channel": {
+    "type": "telegram",
+    "token": "{{TELEGRAM_BOT_TOKEN}}"
+  },
+  "exec": {
+    "ask": "on"
+  },
+  "gateway": {
+    "bind": "0.0.0.0",
+    "port": 18789
+  },
+  "env": {
+    "vars": {
+      "GOG_ACCOUNT": "{{USER_EMAIL}}"
+    }
+  },
+  "cron": {
+    "jobs": [
+      {
+        "id": "morning-briefing",
+        "schedule": "0 8 * * *",
+        "message": "Good morning! Give me my morning briefing.",
+        "deliver": true,
+        "channel": "last"
+      }
+    ]
+  }
+}
