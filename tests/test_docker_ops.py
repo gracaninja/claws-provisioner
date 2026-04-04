@@ -19,7 +19,7 @@ def test_spawn_container(mock_docker_from_env):
     provisioner = DockerProvisioner(image="openclaw-instance:latest", secrets_base_dir="/opt/openclaw/secrets")
     container_name = provisioner.spawn(
         friend_id="friend-abc123", github_repo_url="https://github.com/openclaw-hub/friend-abc123.git",
-        anthropic_key="sk-ant-fake", telegram_bot_token="fake-bot-token",
+        telegram_bot_token="fake-bot-token",
     )
 
     assert container_name == "openclaw-friend-abc123"
@@ -85,7 +85,6 @@ def test_spawn_mounts_google_credentials_when_present(mock_docker_from_env):
     provisioner.spawn(
         friend_id="friend-abc123",
         github_repo_url="https://github.com/openclaw-hub/friend-abc123.git",
-        anthropic_key="sk-ant-fake",
         telegram_bot_token="fake-bot-token",
     )
 
@@ -117,7 +116,6 @@ def test_spawn_mounts_rendered_config_when_present(mock_docker_from_env):
     provisioner.spawn(
         friend_id="friend-abc123",
         github_repo_url="https://github.com/openclaw-hub/friend-abc123.git",
-        anthropic_key="sk-ant-fake",
         telegram_bot_token="fake-bot-token",
     )
 
@@ -140,7 +138,6 @@ def test_spawn_removes_network_if_container_start_fails(mock_docker_from_env):
         provisioner.spawn(
             friend_id="friend-abc123",
             github_repo_url="https://github.com/openclaw-hub/friend-abc123.git",
-            anthropic_key="sk-ant-fake",
             telegram_bot_token="fake-bot-token",
         )
 

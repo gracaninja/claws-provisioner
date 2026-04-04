@@ -38,7 +38,7 @@ def format_status_message(status: dict) -> str:
     else:
         lines.append("No friends provisioned yet.")
     lines.append(f"\n*Pool:*")
-    lines.append(f"  API keys: {status['pool']['api_keys']}")
+    lines.append(f"  Model profiles: {status['pool']['model_profiles']}")
     lines.append(f"  Bot tokens: {status['pool']['bot_tokens']}")
     return "\n".join(lines)
 
@@ -54,9 +54,36 @@ def format_friend_details(details: dict) -> str:
         f"Timezone: {details['timezone']}",
         f"Language: {details['language']}",
         f"Google services: {services}",
+        f"Preferred provider: {details.get('model_primary_provider') or 'default policy'}",
+        f"Fallback providers: {', '.join(details.get('model_fallback_providers', [])) or 'none'}",
+        f"Primary model: {details.get('primary_model_ref') or 'not assigned'}",
+        f"Fallback models: {', '.join(details.get('fallback_model_refs', [])) or 'none'}",
         f"GitHub repo: {repo}",
         f"Dashboard: {dashboard}",
     ])
+
+
+def parse_provider_args(args: list[str]) -> tuple[str, list[str]]:
+    if len(args) < 2:
+        raise ValueError("Usage: /setmodel <friend-id> <primary-provider> [fallback-provider,...]")
+    primary_provider = args[1].strip().lower()
+    fallback_providers = []
+    for raw_value in args[2:]:
+        for provider in raw_value.split(","):
+            provider = provider.strip().lower()
+            if provider:
+                fallback_providers.append(provider)
+    return primary_provider, fallback_providers
+
+
+def format_provider_summary(summary: dict) -> str:
+    lines = ["*Model Providers*"]
+    if not summary:
+        lines.append("No model profiles found.")
+        return "\n".join(lines)
+    for provider, counts in sorted(summary.items()):
+        lines.append(f"- {provider}: {counts['available']}/{counts['total']} available")
+    return "\n".join(lines)
 
 
 def create_bot(token: str, admin_telegram_id: int, domain: str,
@@ -186,6 +213,88 @@ def create_bot(token: str, admin_telegram_id: int, domain: str,
         except Exception as e:
             await update.message.reply_text(f"Error: {e}")
 
+    async def providers(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id != admin_telegram_id:
+            await update.message.reply_text("Not authorized.")
+            return
+        try:
+            summary = engine.get_model_provider_summary()
+            await update.message.reply_text(format_provider_summary(summary), parse_mode="Markdown")
+        except Exception as e:
+            await update.message.reply_text(f"Error: {e}")
+
+    async def setmodel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id != admin_telegram_id:
+            await update.message.reply_text("Not authorized.")
+            return
+        args = context.args
+        if len(args) < 2:
+            await update.message.reply_text(
+                "Usage: /setmodel <friend-id> <primary-provider> [fallback-provider,...]"
+            )
+            return
+        friend_id = args[0]
+        try:
+            primary_provider, fallback_providers = parse_provider_args(args)
+            result = engine.set_friend_model_preferences(
+                friend_id=friend_id,
+                primary_provider=primary_provider,
+                fallback_providers=fallback_providers,
+            )
+            lines = [
+                f"Stored model override for {friend_id}.",
+                f"Primary provider: {result['primary_provider']}",
+                f"Fallback providers: {', '.join(result['fallback_providers']) or 'none'}",
+            ]
+            if result["applies_immediately"]:
+                lines.append("This will be used on the next provisioning step.")
+            else:
+                lines.append("This friend is already active. The running container keeps its current model until you reprovision them.")
+            await update.message.reply_text("\n".join(lines))
+        except Exception as e:
+            await update.message.reply_text(f"Error: {e}")
+
+    async def clearmodel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id != admin_telegram_id:
+            await update.message.reply_text("Not authorized.")
+            return
+        args = context.args
+        if not args:
+            await update.message.reply_text("Usage: /clearmodel <friend-id>")
+            return
+        friend_id = args[0]
+        try:
+            result = engine.clear_friend_model_preferences(friend_id)
+            lines = [f"Cleared model override for {friend_id}."]
+            if result["applies_immediately"]:
+                lines.append("Default policy will be used on the next provisioning step.")
+            else:
+                lines.append("This friend is already active. The running container keeps its current model until you reprovision them.")
+            await update.message.reply_text("\n".join(lines))
+        except Exception as e:
+            await update.message.reply_text(f"Error: {e}")
+
+    async def reprovision(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id != admin_telegram_id:
+            await update.message.reply_text("Not authorized.")
+            return
+        args = context.args
+        if not args:
+            await update.message.reply_text("Usage: /reprovision <friend-id>")
+            return
+        friend_id = args[0]
+        try:
+            result = engine.reprovision_friend(friend_id)
+            await update.message.reply_text(
+                "\n".join([
+                    f"Reprovisioned {friend_id}.",
+                    f"Primary model: {result['primary_model_ref']}",
+                    f"Fallback models: {', '.join(result['fallback_model_refs']) or 'none'}",
+                ])
+            )
+        except Exception as e:
+            await update.message.reply_text(f"Error: {e}")
+
     conv_handler = ConversationHandler(
         entry_points=[CommandHandler("start", start)],
         states={
@@ -201,4 +310,8 @@ def create_bot(token: str, admin_telegram_id: int, domain: str,
     app.add_handler(CommandHandler("logs", logs))
     app.add_handler(CommandHandler("friend", friend))
     app.add_handler(CommandHandler("deprovision", deprovision))
+    app.add_handler(CommandHandler("providers", providers))
+    app.add_handler(CommandHandler("setmodel", setmodel))
+    app.add_handler(CommandHandler("clearmodel", clearmodel))
+    app.add_handler(CommandHandler("reprovision", reprovision))
     return app

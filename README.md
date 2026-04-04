@@ -33,7 +33,7 @@ Send a friend a Telegram link. They tap start, connect Google, and get their own
 1. You send a friend a WhatsApp message with a link to the provisioner Telegram bot
 2. Friend taps `/start`, enters their name, timezone, language, and picks Google services
 3. Friend taps "Connect Google" — completes OAuth in their browser
-4. Provisioner automatically: saves tokens, creates GitHub config repo, assigns API key, spawns Docker container
+4. Provisioner automatically: saves tokens, creates GitHub config repo, assigns model credentials, spawns Docker container
 5. Friend gets a message with a link to their personal bot — done
 
 ## Operator guide
@@ -56,11 +56,12 @@ When someone onboards through the provisioner bot:
 2. It sends them to Google OAuth
 3. Google redirects back to the controller
 4. The controller saves that user's Google tokens under `/opt/openclaw/secrets/<friend-id>/`
-5. The controller assigns one unused Anthropic key from the key pool
-6. The controller assigns one unused Telegram bot token from the bot pool
-7. The controller creates a GitHub repo for that friend's OpenClaw config
-8. The controller starts a Docker container for that friend
-9. The controller sends the friend their new bot link
+5. The controller assigns one unused model profile from the model pool
+6. The controller optionally assigns fallback model profiles for the same user
+7. The controller assigns one unused Telegram bot token from the bot pool
+8. The controller creates a GitHub repo for that friend's OpenClaw config
+9. The controller starts a Docker container for that friend
+10. The controller sends the friend their new bot link
 
 ### How you set up the controller
 
@@ -80,7 +81,7 @@ The exact setup steps are in [Deployment checklist](docs/deployment-checklist.md
 
 Before onboarding a new person, make sure you still have:
 
-- one unused file in `/opt/openclaw/secrets/key-pool/`
+- one unused file in `/opt/openclaw/secrets/model-pool/` or `/opt/openclaw/secrets/key-pool/`
 - one unused file in `/opt/openclaw/secrets/bot-pool/`
 
 Then:
@@ -101,8 +102,12 @@ Current operations surface is:
 
 - the provisioner bot admin commands:
   - `/status`
+  - `/providers`
   - `/logs <friend-id>`
   - `/friend <friend-id>`
+  - `/setmodel <friend-id> <primary-provider> [fallback-provider,...]`
+  - `/clearmodel <friend-id>`
+  - `/reprovision <friend-id>`
   - `/deprovision <friend-id>`
 - Docker on the VPS
 - the host filesystem:
@@ -116,7 +121,7 @@ Think of it as four inventories you maintain:
 
 - controller config in `.env`
 - Google OAuth client credentials in `/opt/openclaw/secrets/google-credentials.json`
-- Anthropic key pool in `/opt/openclaw/secrets/key-pool/`
+- model profiles in `/opt/openclaw/secrets/model-pool/` or legacy Anthropic keys in `/opt/openclaw/secrets/key-pool/`
 - friend bot token pool in `/opt/openclaw/secrets/bot-pool/`
 
 As long as the controller is healthy and those pools are stocked, onboarding a new claw is just sending someone through the provisioner bot flow.
@@ -131,7 +136,7 @@ provisioner/          Python application
 ├── docker_ops.py     Docker container lifecycle management
 ├── github_ops.py     GitHub repo creation with template substitution
 ├── monitor.py        Health checks and alerting
-└── state.py          JSON-file state management with key/bot pools
+└── state.py          JSON-file state management with model/bot pools
 
 templates/            Config templates pushed to each friend's GitHub repo
 ├── openclaw.json     OpenClaw config with placeholders
@@ -146,16 +151,16 @@ docker/               Infrastructure
 ├── docker-compose.base.yml   Base services
 └── entrypoint.sh             Container startup script
 
-tests/                33 tests covering core modules
+tests/                core tests covering provisioning, model pools, templates, and admin helpers
 ```
 
 ## Security model
 
-- **Secrets never touch GitHub** — Google tokens and API keys stay on VPS at `/opt/openclaw/secrets/` with `0700` permissions
+- **Secrets never touch GitHub** — Google tokens and provider credentials stay on VPS at `/opt/openclaw/secrets/` with `0700` permissions
 - **Container isolation** — each friend gets their own Docker network
 - **Read-only mounts** — containers can only read their own secrets
 - **Tailscale-only dashboards** — admin access via VPN, never public
-- **One API key per friend** — cost isolation and easy revocation
+- **One model credential bucket per friend** — cost isolation and easy revocation
 - **Clean deletion** — stop container, delete secrets, archive repo
 
 ## Development
@@ -178,9 +183,13 @@ cp .env.example .env
 
 Via the provisioner Telegram bot (admin only):
 
-- `/status` — container health, key pool usage, and localhost dashboard port when available
+- `/status` — container health, model profile usage, and localhost dashboard port when available
+- `/providers` — provider inventory and free profile counts
 - `/logs <friend-id>` — recent logs from a friend's container
-- `/friend <friend-id>` — friend status, services, GitHub repo, and localhost dashboard port
+- `/friend <friend-id>` — friend status, services, provider override state, GitHub repo, and localhost dashboard port
+- `/setmodel <friend-id> <primary-provider> [fallback-provider,...]` — store a model override for that friend
+- `/clearmodel <friend-id>` — remove a stored model override and go back to default policy
+- `/reprovision <friend-id>` — rebuild config, refresh model credentials, and recreate that friend container
 - `/deprovision <friend-id>` — remove a friend container, configs, secrets, and archive their GitHub repo
 
 ## Docs
@@ -188,3 +197,9 @@ Via the provisioner Telegram bot (admin only):
 - [Design document](docs/plans/2026-03-15-openclaw-provisioner-design.md)
 - [Implementation plan](docs/plans/2026-03-15-openclaw-provisioner-plan.md)
 - [Deployment checklist](docs/deployment-checklist.md)
+- [Model pool guide](docs/model-pool.md)
+
+## Operator scripts
+
+- [scripts/setup-vps.sh](scripts/setup-vps.sh) — bootstrap a fresh VPS
+- [scripts/preflight-check.sh](scripts/preflight-check.sh) — verify the VPS is ready before the first onboarding

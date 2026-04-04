@@ -55,9 +55,20 @@ Usually keep these defaults unchanged:
 
 - `SECRETS_DIR=/opt/openclaw/secrets`
 - `STATE_FILE=/opt/openclaw/state/state.json`
-- `KEY_POOL_DIR=/opt/openclaw/secrets/key-pool`
 - `BOT_POOL_DIR=/opt/openclaw/secrets/bot-pool`
 - `TEMPLATES_DIR=./templates`
+
+Model selection policy:
+
+- `MODEL_POOL_DIR=/opt/openclaw/secrets/model-pool`
+- `MODEL_PRIMARY_PROVIDER=anthropic`
+- `MODEL_FALLBACK_PROVIDERS=minimax`
+
+Legacy fallback:
+
+- `KEY_POOL_DIR=/opt/openclaw/secrets/key-pool`
+
+If `MODEL_POOL_DIR` has JSON profiles, the controller uses those. If it is empty, the controller falls back to `KEY_POOL_DIR` as an Anthropic-only pool.
 
 ## 4. Upload production secrets
 
@@ -65,8 +76,8 @@ The host filesystem must contain these files before first real provisioning:
 
 ```text
 /opt/openclaw/secrets/google-credentials.json
-/opt/openclaw/secrets/key-pool/openclaw-pool-01
-/opt/openclaw/secrets/key-pool/openclaw-pool-02
+/opt/openclaw/secrets/model-pool/anthropic-primary.json
+/opt/openclaw/secrets/model-pool/minimax-fallback.json
 /opt/openclaw/secrets/bot-pool/bot-01
 /opt/openclaw/secrets/bot-pool/bot-02
 ```
@@ -74,16 +85,27 @@ The host filesystem must contain these files before first real provisioning:
 Notes:
 
 - `google-credentials.json` is the downloaded Google OAuth client credentials file
-- each `openclaw-pool-*` file contains one Anthropic API key
+- each model-pool JSON file contains one provider credential and one default `model_ref`
 - each `bot-*` file contains one friend bot token
 - the provisioner bot token belongs in `.env`, not in the bot pool directory
+- file examples are documented in [Model pool guide](model-pool.md)
+
+Legacy alternative:
+
+```text
+/opt/openclaw/secrets/key-pool/openclaw-pool-01
+/opt/openclaw/secrets/key-pool/openclaw-pool-02
+```
+
+That older layout still works for Anthropic-only deployments.
 
 Set strict permissions:
 
 ```bash
 chmod 600 /opt/openclaw/secrets/google-credentials.json
-chmod 600 /opt/openclaw/secrets/key-pool/*
-chmod 600 /opt/openclaw/secrets/bot-pool/*
+find /opt/openclaw/secrets/model-pool -maxdepth 1 -type f -exec chmod 600 {} +
+find /opt/openclaw/secrets/key-pool -maxdepth 1 -type f -exec chmod 600 {} +
+find /opt/openclaw/secrets/bot-pool -maxdepth 1 -type f -exec chmod 600 {} +
 ```
 
 ## 5. Verify Google OAuth setup
@@ -165,7 +187,23 @@ Expected:
 - `/status` returns the pool counts and any known friends
 - `/logs` should return an error message rather than crash
 
-## 10. Run first end-to-end onboarding with yourself
+## 10. Run VPS preflight
+
+On the VPS:
+
+```bash
+cd /opt/openclaw/provisioner
+bash scripts/preflight-check.sh
+```
+
+Expected:
+
+- it exits successfully
+- it prints `Preflight OK`
+
+If it fails, fix the reported item before continuing.
+
+## 11. Run first end-to-end onboarding with yourself
 
 Use your own Telegram account and Google account first.
 
@@ -193,19 +231,25 @@ docker ps --format '{{.Names}}\t{{.Status}}'
 
 You should see a container named like `openclaw-friend-<hash>`.
 
-## 11. Sanity checks after first user
+## 12. Sanity checks after first user
 
 Confirm these artifacts were created:
 
 ```text
 /opt/openclaw/state/state.json
 /opt/openclaw/secrets/<friend-id>/google-tokens.json
-/opt/openclaw/secrets/<friend-id>/anthropic-key
+/opt/openclaw/secrets/<friend-id>/env-ANTHROPIC_API_KEY
+```
+
+If you configured a fallback provider, you should also see:
+
+```text
+/opt/openclaw/secrets/<friend-id>/env-MINIMAX_API_KEY
 ```
 
 Confirm the GitHub repo exists in the configured org.
 
-## 12. Known limits in the current implementation
+## 13. Known limits in the current implementation
 
 - health monitoring alerts the admin bot, but it does not perform container repair beyond Docker's `unless-stopped` restart policy
 - there is still no true admin web backoffice

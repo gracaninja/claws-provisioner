@@ -1,5 +1,7 @@
 import os
+import json
 from github import Github
+from github.GithubException import GithubException
 
 
 class GitHubProvisioner:
@@ -10,7 +12,8 @@ class GitHubProvisioner:
 
     def create_friend_repo(self, friend_id: str, name: str,
                            telegram_bot_token: str, timezone: str, language: str,
-                           google_services: list[str], email: str = "") -> str:
+                           google_services: list[str], email: str = "",
+                           model_config: dict | None = None) -> str:
         org = self.github.get_organization(self.org_name)
         repo = org.create_repo(name=friend_id, private=True,
                                description=f"OpenClaw config for {name}", auto_init=False)
@@ -22,12 +25,20 @@ class GitHubProvisioner:
             timezone=timezone,
             language=language,
             google_services=google_services,
+            model_config=model_config,
         )
         self._push_templates(repo, substitutions)
         return repo.full_name
 
     def build_substitutions(self, name: str, telegram_bot_token: str, timezone: str,
-                            language: str, google_services: list[str], email: str = "") -> dict:
+                            language: str, google_services: list[str], email: str = "",
+                            model_config: dict | None = None) -> dict:
+        model_config = model_config or {
+            "primary_model_ref": "anthropic/claude-sonnet-4-5-20250929",
+            "fallback_model_refs": [],
+            "providers": {},
+            "allowlist": {"anthropic/claude-sonnet-4-5-20250929": {"alias": "primary"}},
+        }
         return {
             "{{USER_NAME}}": name,
             "{{USER_EMAIL}}": email or "",
@@ -35,6 +46,10 @@ class GitHubProvisioner:
             "{{USER_TIMEZONE}}": timezone,
             "{{USER_LANGUAGE}}": language,
             "{{GOOGLE_SERVICES}}": ", ".join(google_services),
+            "{{PRIMARY_MODEL_REF}}": model_config["primary_model_ref"],
+            "{{FALLBACK_MODELS_JSON}}": json.dumps(model_config["fallback_model_refs"]),
+            "{{MODEL_PROVIDERS_JSON}}": json.dumps(model_config["providers"], indent=2),
+            "{{MODEL_ALLOWLIST_JSON}}": json.dumps(model_config["allowlist"], indent=2),
         }
 
     def render_templates_to_dir(self, output_dir: str, substitutions: dict):
@@ -45,9 +60,42 @@ class GitHubProvisioner:
             with open(target_path, "w") as f:
                 f.write(content)
 
+    def update_friend_repo(self, friend_id: str, name: str,
+                           telegram_bot_token: str, timezone: str, language: str,
+                           google_services: list[str], email: str = "",
+                           model_config: dict | None = None):
+        org = self.github.get_organization(self.org_name)
+        repo = org.get_repo(friend_id)
+        substitutions = self.build_substitutions(
+            name=name,
+            email=email,
+            telegram_bot_token=telegram_bot_token,
+            timezone=timezone,
+            language=language,
+            google_services=google_services,
+            model_config=model_config,
+        )
+        self._sync_templates(repo, substitutions)
+
     def _push_templates(self, repo, substitutions: dict):
         for rel_path, content in self._iter_rendered_templates(substitutions):
             repo.create_file(path=rel_path, message=f"Add {rel_path}", content=content)
+
+    def _sync_templates(self, repo, substitutions: dict):
+        for rel_path, content in self._iter_rendered_templates(substitutions):
+            try:
+                existing = repo.get_contents(rel_path)
+                repo.update_file(
+                    path=rel_path,
+                    message=f"Update {rel_path}",
+                    content=content,
+                    sha=existing.sha,
+                )
+            except GithubException as exc:
+                if exc.status == 404:
+                    repo.create_file(path=rel_path, message=f"Add {rel_path}", content=content)
+                else:
+                    raise
 
     def _iter_rendered_templates(self, substitutions: dict):
         for root, _dirs, files in os.walk(self.templates_dir):

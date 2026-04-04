@@ -19,8 +19,7 @@ class DockerProvisioner:
             else os.path.join(secrets_base_dir, "google-credentials.json")
         )
 
-    def spawn(self, friend_id: str, github_repo_url: str, anthropic_key: str,
-              telegram_bot_token: str) -> str:
+    def spawn(self, friend_id: str, github_repo_url: str, telegram_bot_token: str) -> str:
         container_name = f"openclaw-{friend_id}"
         secrets_dir = os.path.join(self.secrets_base_dir, friend_id)
         config_dir = os.path.join(self.configs_base_dir, friend_id)
@@ -43,7 +42,6 @@ class DockerProvisioner:
                 restart_policy={"Name": "unless-stopped"},
                 environment={
                     "GITHUB_REPO_URL": github_repo_url,
-                    "ANTHROPIC_API_KEY": anthropic_key,
                     "TELEGRAM_BOT_TOKEN": telegram_bot_token,
                     "CONFIG_REPO_DIR": "/config-repo",
                 },

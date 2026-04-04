@@ -1,4 +1,10 @@
-from provisioner.bot import generate_oauth_url, format_status_message, format_friend_details
+from provisioner.bot import (
+    generate_oauth_url,
+    format_status_message,
+    format_friend_details,
+    parse_provider_args,
+    format_provider_summary,
+)
 
 
 def test_generate_oauth_url():
@@ -18,7 +24,7 @@ def test_format_status_message():
             "friend-abc": {"name": "Alex", "status": "active", "container_status": "running"},
             "friend-xyz": {"name": "Bob", "status": "active", "container_status": "exited"},
         },
-        "pool": {"api_keys": "1/3 available", "bot_tokens": "1/3 available"},
+        "pool": {"model_profiles": "1/3 available", "bot_tokens": "1/3 available"},
     }
     msg = format_status_message(status)
     assert "Alex" in msg
@@ -39,8 +45,29 @@ def test_format_friend_details():
         "google_services": ["calendar", "gmail"],
         "github_repo": "openclaw-hub/friend-abc",
         "dashboard_port": "49152",
+        "model_primary_provider": "anthropic",
+        "model_fallback_providers": ["minimax"],
+        "primary_model_ref": "anthropic/claude-sonnet-4-5-20250929",
+        "fallback_model_refs": ["minimax/MiniMax-M2.7"],
     })
     assert "Alex" in msg
     assert "friend-abc" in msg
     assert "calendar, gmail" in msg
     assert "localhost:49152" in msg
+    assert "Preferred provider: anthropic" in msg
+    assert "MiniMax-M2.7" in msg
+
+
+def test_parse_provider_args():
+    primary, fallbacks = parse_provider_args(["friend-abc", "minimax", "anthropic,openai"])
+    assert primary == "minimax"
+    assert fallbacks == ["anthropic", "openai"]
+
+
+def test_format_provider_summary():
+    msg = format_provider_summary({
+        "anthropic": {"available": 1, "total": 2},
+        "minimax": {"available": 2, "total": 2},
+    })
+    assert "anthropic: 1/2 available" in msg
+    assert "minimax: 2/2 available" in msg

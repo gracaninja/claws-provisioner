@@ -56,6 +56,7 @@ apt-get install -y nodejs
 echo "==> Creating application directories"
 mkdir -p /opt/openclaw/secrets/bot-pool
 mkdir -p /opt/openclaw/secrets/key-pool
+mkdir -p /opt/openclaw/secrets/model-pool
 mkdir -p /opt/openclaw/configs
 mkdir -p /opt/openclaw/state
 mkdir -p /opt/openclaw/provisioner
@@ -63,6 +64,7 @@ mkdir -p /opt/openclaw/provisioner
 chmod 0700 /opt/openclaw/secrets
 chmod 0700 /opt/openclaw/secrets/bot-pool
 chmod 0700 /opt/openclaw/secrets/key-pool
+chmod 0700 /opt/openclaw/secrets/model-pool
 
 echo "==> Configuring firewall"
 ufw default deny incoming

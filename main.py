@@ -29,8 +29,11 @@ def main():
     secrets_dir = os.environ.get("SECRETS_DIR", "/opt/openclaw/secrets")
     state_file = os.environ.get("STATE_FILE", "/opt/openclaw/state/state.json")
     key_pool_dir = os.environ.get("KEY_POOL_DIR", "/opt/openclaw/secrets/key-pool")
+    model_pool_dir = os.environ.get("MODEL_POOL_DIR", "/opt/openclaw/secrets/model-pool")
     bot_pool_dir = os.environ.get("BOT_POOL_DIR", "/opt/openclaw/secrets/bot-pool")
     templates_dir = os.environ.get("TEMPLATES_DIR", "./templates")
+    default_model_primary_provider = os.environ.get("MODEL_PRIMARY_PROVIDER", "")
+    default_model_fallback_providers = os.environ.get("MODEL_FALLBACK_PROVIDERS", "")
 
     if not os.path.exists(state_file):
         os.makedirs(os.path.dirname(state_file), exist_ok=True)
@@ -46,6 +49,9 @@ def main():
         bot_pool_dir=bot_pool_dir,
         templates_dir=templates_dir,
         secrets_dir=secrets_dir,
+        model_pool_dir=model_pool_dir,
+        default_model_primary_provider=default_model_primary_provider,
+        default_model_fallback_providers=default_model_fallback_providers,
     )
     bot_app = None
 

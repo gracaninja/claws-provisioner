@@ -42,5 +42,12 @@ if [ -f "${SECRETS_DIR}/anthropic-key" ]; then
     export ANTHROPIC_API_KEY=$(cat "${SECRETS_DIR}/anthropic-key")
 fi
 
+for env_file in "${SECRETS_DIR}"/env-*; do
+    if [ -f "${env_file}" ]; then
+        env_name="$(basename "${env_file}" | sed 's/^env-//')"
+        export "${env_name}=$(cat "${env_file}")"
+    fi
+done
+
 echo "=== Starting OpenClaw gateway ==="
 exec openclaw gateway start
