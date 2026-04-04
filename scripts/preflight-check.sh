@@ -89,13 +89,12 @@ if ! systemctl is-active --quiet docker; then
   missing=1
 fi
 
-if command -v caddy >/dev/null 2>&1; then
-  if ! systemctl is-active --quiet caddy; then
-    echo "Caddy service is installed but not active." >&2
-    missing=1
-  fi
+if command -v caddy >/dev/null 2>&1 && systemctl is-active --quiet caddy; then
+  :
+elif docker ps --format '{{.Names}}' | grep -q '^docker-caddy-1$'; then
+  :
 else
-  echo "Missing command: caddy" >&2
+  echo "Caddy is neither active as a system service nor running in Docker." >&2
   missing=1
 fi
 
