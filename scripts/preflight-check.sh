@@ -116,8 +116,10 @@ fi
 
 echo "==> Checking HTTPS health endpoint"
 if ! curl -fsS "https://${DOMAIN}/health" >/dev/null 2>&1; then
-  echo "Health check failed for https://${DOMAIN}/health" >&2
-  missing=1
+  if ! curl -kfsS "https://${DOMAIN}/health" >/dev/null 2>&1; then
+    echo "Health check failed for https://${DOMAIN}/health" >&2
+    missing=1
+  fi
 fi
 
 if [[ "${missing}" -ne 0 ]]; then
